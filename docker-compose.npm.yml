@@ -1,0 +1,23 @@
+# Compose override to attach sheerid-verify directly to an existing
+# Nginx Proxy Manager (NPM) Docker network.
+#
+# Enable automatically via .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.npm.yml
+#   NPM_NETWORK=npm_default
+#
+# Or run explicitly:
+#   docker compose -f docker-compose.yml -f docker-compose.npm.yml up -d --build
+#
+# Then in NPM -> Proxy Hosts -> Add Proxy Host:
+#   Scheme: http | Forward Hostname: sheerid-verify | Forward Port: 8787
+
+services:
+  sheerid-verify:
+    networks:
+      - default
+      - npm
+
+networks:
+  npm:
+    name: ${NPM_NETWORK:-npm_default}
+    external: true

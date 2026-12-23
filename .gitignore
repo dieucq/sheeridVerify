@@ -4,7 +4,6 @@ node_modules/
 !.env.example
 !.env.docker.example
 !deploy/.env.web.example
-deploy/Caddyfile
 config/*.local.json
 .runs/
 documents/

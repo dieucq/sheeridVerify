@@ -16,17 +16,17 @@ const assets = new Map([
 export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
   password = 'JenkinWoo', configFile = resolve('config/sheerid.local.json'), workflow,
   allowInsecureHttp = false } = {}) {
-  requireValue(['127.0.0.1', '0.0.0.0'].includes(host), 'Web 监听地址无效');
+  requireValue(['127.0.0.1', '0.0.0.0'].includes(host), 'Invalid Web listen host');
   let published;
   if (publicOrigin) {
-    try { published = new URL(publicOrigin); } catch { throw new AutomationError('INVALID_CONFIG', '公网地址无效'); }
+    try { published = new URL(publicOrigin); } catch { throw new AutomationError('INVALID_CONFIG', 'Invalid public origin URL'); }
     const allowedProtocols = allowInsecureHttp ? ['https:', 'http:'] : ['https:'];
     requireValue(allowedProtocols.includes(published.protocol) && !published.username && !published.password
       && published.pathname === '/' && !published.search && !published.hash,
-      allowInsecureHttp ? '公网地址必须为有效的 HTTP/HTTPS 地址' : '公网地址必须为 HTTPS 域名');
+      allowInsecureHttp ? 'Public origin must be a valid HTTP or HTTPS origin' : 'Public origin must be a valid HTTPS origin');
   }
-  requireValue(typeof password === 'string' && password.length > 0, '访问密码不能为空');
-  requireValue(host !== '0.0.0.0' || published || allowInsecureHttp, '公网监听需要配置 HTTPS 访问地址');
+  requireValue(typeof password === 'string' && password.length > 0, 'Access password cannot be empty');
+  requireValue(host !== '0.0.0.0' || published || allowInsecureHttp, 'Listening on 0.0.0.0 requires ONE_WEB_PUBLIC_ORIGIN (HTTPS) or ONE_WEB_ALLOW_INSECURE_HTTP=true');
   const digest = value => createHash('sha256').update(value).digest();
   const expectedPassword = digest(password);
   const sessionKey = randomBytes(32).toString('hex');
@@ -42,7 +42,7 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
           : error.code === 'FORBIDDEN' ? 403 : error.code === 'BODY_TOO_LARGE' ? 413
             : error instanceof AutomationError ? 400 : 500;
       json(response, status, { error: { code: error instanceof AutomationError ? error.code : 'WEB_ERROR',
-        message: error instanceof AutomationError ? error.message : '请求处理失败，请重试' } });
+        message: error instanceof AutomationError ? error.message : 'Request failed, please try again' } });
     });
   });
   server.requestTimeout = 120000;
@@ -52,12 +52,12 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
     const requestHost = request.headers.host;
     if (allowInsecureHttp && !published) {
       if (typeof requestHost !== 'string' || !/^[^\s/]+$/.test(requestHost)) {
-        throw new AutomationError('FORBIDDEN', '请求主机头无效');
+        throw new AutomationError('FORBIDDEN', 'Invalid Host header');
       }
     } else {
       const hosts = [`127.0.0.1:${address.port}`, `localhost:${address.port}`];
       if (published) hosts.push(published.host);
-      if (!hosts.includes(requestHost)) throw new AutomationError('FORBIDDEN', '仅允许从本机工作台访问');
+      if (!hosts.includes(requestHost)) throw new AutomationError('FORBIDDEN', 'Access is only allowed from the configured host');
     }
     const expectedOrigin = published && requestHost === published.host ? published.origin : `http://${requestHost}`;
     const allowedOrigins = new Set([expectedOrigin]);
@@ -67,11 +67,11 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
     // retaining the browser's public HTTPS Origin. Trust only our configured
     // public origin; never derive it from arbitrary forwarded headers.
     if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) {
-      throw new AutomationError('FORBIDDEN', '请求来源不匹配');
+      throw new AutomationError('FORBIDDEN', 'Request origin mismatch');
     }
-    if (request.headers['sec-fetch-site'] === 'cross-site') throw new AutomationError('FORBIDDEN', '请求来源不匹配');
+    if (request.headers['sec-fetch-site'] === 'cross-site') throw new AutomationError('FORBIDDEN', 'Request origin mismatch');
     if (write && request.headers['x-local-token'] !== token) {
-      throw new AutomationError('FORBIDDEN', '页面会话已失效，请刷新后重试');
+      throw new AutomationError('FORBIDDEN', 'Session token expired, please refresh and try again');
     }
   }
 
@@ -97,7 +97,7 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
     const passwordValid = timingSafeEqual(expectedPassword, digest(request.headers['x-web-password'] ?? ''));
     const sessionValid = timingSafeEqual(expectedSession, digest(cookie));
     if (!passwordValid && !sessionValid) {
-      json(response, 401, { error: { code: 'UNAUTHORIZED', message: '请输入正确的访问密码' } });
+      json(response, 401, { error: { code: 'UNAUTHORIZED', message: 'Please enter the correct access password' } });
       return;
     }
     authorize(request, request.method !== 'GET');
@@ -112,12 +112,12 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
       return;
     }
     if (request.method === 'POST' && url.pathname === '/api/jobs') {
-      requireValue(request.headers['content-type']?.split(';')[0] === 'application/json', '任务请求需要 JSON 格式');
+      requireValue(request.headers['content-type']?.split(';')[0] === 'application/json', 'Request body must be application/json');
       let input;
       try { input = JSON.parse((await readBody(request, 64 * 1024)).toString('utf8')); }
       catch (error) {
         if (error instanceof AutomationError) throw error;
-        throw new AutomationError('INVALID_CONFIG', '表单内容不是有效 JSON');
+        throw new AutomationError('INVALID_CONFIG', 'Form payload is not valid JSON');
       }
       const job = await jobs.start(input);
       json(response, 202, { job });
@@ -130,7 +130,7 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
     }
     if (jobRoute && request.method === 'GET' && !jobRoute[2]) {
       const after = Number(url.searchParams.get('after') ?? 0);
-      requireValue(Number.isSafeInteger(after) && after >= 0, '日志位置无效');
+      requireValue(Number.isSafeInteger(after) && after >= 0, 'Invalid log cursor');
       json(response, 200, jobs.get(jobRoute[1], after));
       return;
     }
@@ -139,7 +139,7 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
         ? jobs.resume(jobRoute[1]) : jobs.cancel(jobRoute[1]) });
       return;
     }
-    json(response, 404, { error: { code: 'NOT_FOUND', message: '页面或接口不存在' } });
+    json(response, 404, { error: { code: 'NOT_FOUND', message: 'Page or endpoint not found' } });
   }
 
   return {
@@ -165,12 +165,12 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
 }
 
 async function readBody(request, limit) {
-  if (Number(request.headers['content-length']) > limit) throw new AutomationError('BODY_TOO_LARGE', '文件或请求内容超过大小限制');
+  if (Number(request.headers['content-length']) > limit) throw new AutomationError('BODY_TOO_LARGE', 'Request payload exceeds size limit');
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > limit) throw new AutomationError('BODY_TOO_LARGE', '文件或请求内容超过大小限制');
+    if (size > limit) throw new AutomationError('BODY_TOO_LARGE', 'Request payload exceeds size limit');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, size);
@@ -184,7 +184,7 @@ function json(response, status, value) {
 if (isMainModule(import.meta.url)) {
   const { values } = parseArgs({ options: { port: { type: 'string', default: process.env.ONE_WEB_PORT || '8787' } } });
   const port = Number(values.port);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('端口必须为 1024–65535 的整数');
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Port must be an integer between 1024 and 65535');
   const allowInsecureHttp = /^(1|true|yes)$/i.test(process.env.ONE_WEB_ALLOW_INSECURE_HTTP?.trim() ?? '');
   const configFile = process.env.ONE_WEB_CONFIG?.trim() ? resolve(process.env.ONE_WEB_CONFIG.trim()) : undefined;
   const app = createWebServer({ port, host: process.env.ONE_WEB_HOST || '127.0.0.1',
@@ -196,12 +196,12 @@ if (isMainModule(import.meta.url)) {
   process.once('SIGTERM', shutdown);
   app.start().then(origin => {
     if (allowInsecureHttp) {
-      process.stderr.write('警告：已启用 ONE_WEB_ALLOW_INSECURE_HTTP（允许非 HTTPS HTTP 访问），仅建议用于本机、内网或受控环境。\n');
+      process.stderr.write('Warning: ONE_WEB_ALLOW_INSECURE_HTTP is enabled (non-HTTPS HTTP access allowed). Use only on localhost, LAN, or trusted networks.\n');
     }
-    process.stdout.write(`sheeridVerify 本机工作台已启动：${origin}\n按 Ctrl+C 关闭服务。\n`);
+    process.stdout.write(`sheeridVerify workspace started at: ${origin}\nPress Ctrl+C to stop.\n`);
   }).catch(error => {
-    process.stderr.write(error.code === 'EADDRINUSE' ? `端口 ${port} 已被占用，请用 --port 指定其他端口。\n`
-      : error instanceof AutomationError ? `Web 服务启动失败：${error.message}\n` : 'Web 服务启动失败。\n');
+    process.stderr.write(error.code === 'EADDRINUSE' ? `Port ${port} is already in use. Specify another port with --port.\n`
+      : error instanceof AutomationError ? `Failed to start Web server: ${error.message}\n` : 'Failed to start Web server.\n');
     process.exitCode = 1;
     void app.close();
   });
