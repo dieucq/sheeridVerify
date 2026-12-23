@@ -11,7 +11,7 @@ services:
     environment:
       ONE_WEB_HOST: ${ONE_WEB_HOST:-0.0.0.0}
       ONE_WEB_PORT: "8787"
-      ONE_WEB_PUBLIC_ORIGIN: ${ONE_WEB_PUBLIC_ORIGIN:-}
+      ONE_WEB_PUBLIC_ORIGIN: ${ONE_WEB_PUBLIC_ORIGIN:-https://sheerid.chickenstudio.dev}
       ONE_WEB_PASSWORD: ${ONE_WEB_PASSWORD:-JenkinWoo}
       ONE_WEB_ALLOW_INSECURE_HTTP: ${ONE_WEB_ALLOW_INSECURE_HTTP:-false}
       ENABLE_XVFB: ${ENABLE_XVFB:-true}
@@ -28,3 +28,11 @@ services:
       - ./config:/app/config
       - ./documents:/app/documents:ro
       - ./.runs:/app/.runs
+    networks:
+      - default
+      - npm
+
+networks:
+  npm:
+    name: ${NPM_NETWORK:-npm}
+    external: true
