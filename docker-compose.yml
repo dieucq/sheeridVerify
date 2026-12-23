@@ -1,0 +1,54 @@
+services:
+  sheerid-verify:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sheeridverify:local
+    container_name: sheerid-verify
+    restart: unless-stopped
+    init: true
+    shm_size: "1gb"
+    environment:
+      ONE_WEB_HOST: ${ONE_WEB_HOST:-0.0.0.0}
+      ONE_WEB_PORT: "8787"
+      ONE_WEB_PUBLIC_ORIGIN: ${ONE_WEB_PUBLIC_ORIGIN:-}
+      ONE_WEB_PASSWORD: ${ONE_WEB_PASSWORD:-JenkinWoo}
+      ONE_WEB_ALLOW_INSECURE_HTTP: ${ONE_WEB_ALLOW_INSECURE_HTTP:-false}
+      ENABLE_XVFB: ${ENABLE_XVFB:-true}
+      ENABLE_VNC: ${ENABLE_VNC:-true}
+      VNC_PORT: "6080"
+      VNC_RESOLUTION: ${VNC_RESOLUTION:-1366x768x24}
+      VNC_PASSWORD: ${VNC_PASSWORD:-}
+      VNC_ALLOW_NO_PASSWORD: ${VNC_ALLOW_NO_PASSWORD:-false}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    ports:
+      - "${WEB_BIND_IP:-127.0.0.1}:${WEB_HOST_PORT:-8787}:8787"
+      - "${VNC_BIND_IP:-127.0.0.1}:${VNC_HOST_PORT:-6080}:6080"
+    volumes:
+      - ./config:/app/config
+      - ./documents:/app/documents:ro
+      - ./.runs:/app/.runs
+
+  # Optional automatic HTTPS reverse proxy.
+  # Copy deploy/Caddyfile.example -> deploy/Caddyfile, then run:
+  #   docker compose --profile caddy up -d
+  caddy:
+    image: caddy:2-alpine
+    container_name: sheerid-verify-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      sheerid-verify:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

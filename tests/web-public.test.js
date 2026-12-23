@@ -65,4 +65,42 @@ test('Public HTTPS origin authenticates, keeps CSRF protections and supports que
   assert.equal((await call('/api/jobs', { ...headers, Host: 'evil.example' })).status, 403);
   assert.equal((await call('/api/jobs', { ...headers, 'Sec-Fetch-Site': 'cross-site' }, body)).status, 403);
   assert.equal((await call('/config/sheerid.local.json', { 'X-Web-Password': password })).status, 404);
+  const health = await call('/healthz');
+  assert.equal(health.status, 200);
+  assert.deepEqual(JSON.parse(health.text), { ok: true });
+});
+
+test('allowInsecureHttp supports Docker local/LAN HTTP access while keeping auth and CSRF checks', async t => {
+  const { configFile } = await webConfig(t);
+  const app = createWebServer({ port: 0, host: '0.0.0.0', password, configFile, allowInsecureHttp: true,
+    workflow: async () => ({ status: 'pending' }) });
+  await app.start();
+  t.after(() => app.close());
+  const call = (path, headers = {}, body) => new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: app.server.address().port, path,
+      method: body ? 'POST' : 'GET', headers: { Host: '192.168.1.50:8787', ...headers } }, response => {
+      let text = '';
+      response.setEncoding('utf8');
+      response.on('data', chunk => { text += chunk; });
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, text }));
+    });
+    req.on('error', reject); req.end(body);
+  });
+  assert.equal((await call('/healthz')).status, 200);
+  assert.equal((await call('/api/session')).status, 401);
+  const session = await call('/api/session', { 'X-Web-Password': password });
+  assert.equal(session.status, 200);
+  const cookie = session.headers['set-cookie'][0];
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Strict/);
+  assert.doesNotMatch(cookie, /;\s*Secure/i);
+  const token = JSON.parse(session.text).token;
+  const sessionCookie = cookie.split(';')[0];
+  const body = JSON.stringify({ url: 'https://my.sheerid.com/rest/v2/verification/aaaaaaaaaaaaaaaaaaaaaaaa',
+    firstName: 'Test', lastName: 'Student', birthDate: '2000-01-02' });
+  const headers = { Cookie: sessionCookie, Origin: 'http://192.168.1.50:8787', 'Content-Type': 'application/json', 'X-Local-Token': token };
+  assert.equal((await call('/api/jobs', headers, body)).status, 202);
+  assert.equal((await call('/api/jobs', { ...headers, Origin: 'https://evil.example' }, body)).status, 403);
+  assert.equal((await call('/api/jobs', { ...headers, 'X-Local-Token': 'wrong' }, body)).status, 403);
+  assert.equal((await call('/api/jobs', { ...headers, 'Sec-Fetch-Site': 'cross-site' }, body)).status, 403);
 });

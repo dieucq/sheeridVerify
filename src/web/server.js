@@ -14,16 +14,19 @@ const assets = new Map([
 ]);
 
 export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
-  password = 'JenkinWoo', configFile = resolve('config/sheerid.local.json'), workflow } = {}) {
+  password = 'JenkinWoo', configFile = resolve('config/sheerid.local.json'), workflow,
+  allowInsecureHttp = false } = {}) {
   requireValue(['127.0.0.1', '0.0.0.0'].includes(host), 'Web 监听地址无效');
   let published;
   if (publicOrigin) {
     try { published = new URL(publicOrigin); } catch { throw new AutomationError('INVALID_CONFIG', '公网地址无效'); }
-    requireValue(published.protocol === 'https:' && !published.username && !published.password
-      && published.pathname === '/' && !published.search && !published.hash, '公网地址必须为 HTTPS 域名');
+    const allowedProtocols = allowInsecureHttp ? ['https:', 'http:'] : ['https:'];
+    requireValue(allowedProtocols.includes(published.protocol) && !published.username && !published.password
+      && published.pathname === '/' && !published.search && !published.hash,
+      allowInsecureHttp ? '公网地址必须为有效的 HTTP/HTTPS 地址' : '公网地址必须为 HTTPS 域名');
   }
   requireValue(typeof password === 'string' && password.length > 0, '访问密码不能为空');
-  requireValue(host !== '0.0.0.0' || published, '公网监听需要配置 HTTPS 访问地址');
+  requireValue(host !== '0.0.0.0' || published || allowInsecureHttp, '公网监听需要配置 HTTPS 访问地址');
   const digest = value => createHash('sha256').update(value).digest();
   const expectedPassword = digest(password);
   const sessionKey = randomBytes(32).toString('hex');
@@ -46,15 +49,24 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
 
   function authorize(request, write = false) {
     const address = server.address();
-    const hosts = [`127.0.0.1:${address.port}`, `localhost:${address.port}`];
-    if (published) hosts.push(published.host);
-    if (!hosts.includes(request.headers.host)) throw new AutomationError('FORBIDDEN', '仅允许从本机工作台访问');
-    const expectedOrigin = published && request.headers.host === published.host ? published.origin : `http://${request.headers.host}`;
+    const requestHost = request.headers.host;
+    if (allowInsecureHttp && !published) {
+      if (typeof requestHost !== 'string' || !/^[^\s/]+$/.test(requestHost)) {
+        throw new AutomationError('FORBIDDEN', '请求主机头无效');
+      }
+    } else {
+      const hosts = [`127.0.0.1:${address.port}`, `localhost:${address.port}`];
+      if (published) hosts.push(published.host);
+      if (!hosts.includes(requestHost)) throw new AutomationError('FORBIDDEN', '仅允许从本机工作台访问');
+    }
+    const expectedOrigin = published && requestHost === published.host ? published.origin : `http://${requestHost}`;
+    const allowedOrigins = new Set([expectedOrigin]);
+    if (published) allowedOrigins.add(published.origin);
+    if (allowInsecureHttp && !published && requestHost) allowedOrigins.add(`https://${requestHost}`);
     // The trusted instabox proxy can replace Host with localhost:port while
     // retaining the browser's public HTTPS Origin. Trust only our configured
     // public origin; never derive it from arbitrary forwarded headers.
-    if (request.headers.origin && request.headers.origin !== expectedOrigin
-      && request.headers.origin !== published?.origin) {
+    if (request.headers.origin && !allowedOrigins.has(request.headers.origin)) {
       throw new AutomationError('FORBIDDEN', '请求来源不匹配');
     }
     if (request.headers['sec-fetch-site'] === 'cross-site') throw new AutomationError('FORBIDDEN', '请求来源不匹配');
@@ -70,6 +82,10 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     const url = new URL(request.url, origin);
+    if (request.method === 'GET' && url.pathname === '/healthz') {
+      json(response, 200, { ok: true });
+      return;
+    }
     if (request.method === 'GET' && assets.has(url.pathname)) {
       const [filename, type] = assets.get(url.pathname);
       response.writeHead(200, { 'Content-Type': type });
@@ -86,7 +102,8 @@ export function createWebServer({ port = 8787, host = '127.0.0.1', publicOrigin,
     }
     authorize(request, request.method !== 'GET');
     if (request.method === 'GET' && url.pathname === '/api/session') {
-      if (passwordValid) response.setHeader('Set-Cookie', `one-session=${sessionKey}; Path=/; HttpOnly; SameSite=Strict${published ? '; Secure' : ''}`);
+      const secureCookie = published?.protocol === 'https:' ? '; Secure' : '';
+      if (passwordValid) response.setHeader('Set-Cookie', `one-session=${sessionKey}; Path=/; HttpOnly; SameSite=Strict${secureCookie}`);
       json(response, 200, { token });
       return;
     }
@@ -165,16 +182,24 @@ function json(response, status, value) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const { values } = parseArgs({ options: { port: { type: 'string', default: '8787' } } });
+  const { values } = parseArgs({ options: { port: { type: 'string', default: process.env.ONE_WEB_PORT || '8787' } } });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('端口必须为 1024–65535 的整数');
+  const allowInsecureHttp = /^(1|true|yes)$/i.test(process.env.ONE_WEB_ALLOW_INSECURE_HTTP?.trim() ?? '');
+  const configFile = process.env.ONE_WEB_CONFIG?.trim() ? resolve(process.env.ONE_WEB_CONFIG.trim()) : undefined;
   const app = createWebServer({ port, host: process.env.ONE_WEB_HOST || '127.0.0.1',
-    publicOrigin: process.env.ONE_WEB_PUBLIC_ORIGIN,
-    password: process.env.ONE_WEB_PASSWORD });
+    publicOrigin: process.env.ONE_WEB_PUBLIC_ORIGIN || undefined,
+    password: process.env.ONE_WEB_PASSWORD,
+    configFile, allowInsecureHttp });
   const shutdown = () => { void app.close().catch(() => { process.exitCode = 1; }); };
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
-  app.start().then(origin => process.stdout.write(`sheeridVerify 本机工作台已启动：${origin}\n按 Ctrl+C 关闭服务。\n`)).catch(error => {
+  app.start().then(origin => {
+    if (allowInsecureHttp) {
+      process.stderr.write('警告：已启用 ONE_WEB_ALLOW_INSECURE_HTTP（允许非 HTTPS HTTP 访问），仅建议用于本机、内网或受控环境。\n');
+    }
+    process.stdout.write(`sheeridVerify 本机工作台已启动：${origin}\n按 Ctrl+C 关闭服务。\n`);
+  }).catch(error => {
     process.stderr.write(error.code === 'EADDRINUSE' ? `端口 ${port} 已被占用，请用 --port 指定其他端口。\n`
       : error instanceof AutomationError ? `Web 服务启动失败：${error.message}\n` : 'Web 服务启动失败。\n');
     process.exitCode = 1;

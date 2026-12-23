@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+.runs
+documents
+config/*.local.json
+.env
+.env.*
+!.env.docker.example
+deploy/Caddyfile
+*.log
