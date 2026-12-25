@@ -37,10 +37,29 @@ export function countryChoice(country, locales) {
 }
 
 export function monthChoice(month, locales) {
-  const date = new Date(Date.UTC(2000, Number(month) - 1, 1));
-  const labels = locales.map(locale => new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(date));
+  const num = Number(month);
+  const padded = String(num).padStart(2, '0');
+  const date = new Date(Date.UTC(2000, num - 1, 1));
+  const labels = locales.flatMap(locale => [
+    new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(date),
+    new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(date),
+  ]);
   // Some Chinese translations spell out the number instead of Intl's numeric form.
   const chinese = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
-  labels.push(`${chinese[Number(month) - 1]}月`);
+  const vietnameseWords = [
+    'Tháng Một', 'Tháng Hai', 'Tháng Ba', 'Tháng Tư', 'Tháng Năm', 'Tháng Sáu',
+    'Tháng Bảy', 'Tháng Tám', 'Tháng Chín', 'Tháng Mười', 'Tháng Mười Một', 'Tháng Mười Hai',
+  ];
+  labels.push(
+    `${chinese[num - 1]}月`,
+    `${num}月`,
+    `${padded}月`,
+    `${num} 月`,
+    `Tháng ${num}`,
+    `Tháng ${padded}`,
+    vietnameseWords[num - 1],
+    String(num),
+    padded,
+  );
   return { value: month, label: labels[0], labels: [...new Set(labels)] };
 }

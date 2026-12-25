@@ -18,9 +18,20 @@ test('countryChoice matches United States across EN, JA, and VI labels', () => {
   assert.ok(choice.labels.includes('Hoa Kỳ'));
 });
 
-test('monthChoice matches January across EN, JA, and VI labels', () => {
-  const choice = monthChoice('1', ['en-US', 'ja', 'vi']);
-  assert.ok(choice.labels.includes('January'));
-  assert.ok(choice.labels.includes('1月'));
-  assert.ok(choice.labels.some(label => /tháng\s*1/i.test(label)));
+test('monthChoice matches January and February across EN, JA, VI, and numeric labels', () => {
+  const jan = monthChoice('1', ['en-US', 'ja', 'vi']);
+  assert.ok(jan.labels.includes('January'));
+  assert.ok(jan.labels.includes('Jan'));
+  assert.ok(jan.labels.includes('1月'));
+  assert.ok(jan.labels.includes('01月'));
+  assert.ok(jan.labels.includes('Tháng Một'));
+  assert.ok(jan.labels.some(label => /tháng\s*1/i.test(label)));
+  const feb = monthChoice('02', ['en-US', 'ja', 'vi']);
+  assert.ok(feb.labels.includes('February'));
+  assert.ok(feb.labels.includes('Feb'));
+  assert.ok(feb.labels.includes('2月'));
+  assert.ok(feb.labels.includes('02月'));
+  assert.ok(feb.labels.includes('Tháng Hai'));
+  assert.ok(feb.labels.includes('2'));
+  assert.ok(feb.labels.includes('02'));
 });
