@@ -1,13 +1,13 @@
-## 问题与修改后的行为
+## Problem & Updated Behavior / Vấn đề & Hành vi sau khi sửa
 
-<!-- 描述具体触发条件、原行为和修改后的行为。 -->
+<!-- Describe the trigger condition, previous behavior, and updated behavior. -->
 
-## 验证
+## Verification / Kiểm chứng
 
-<!-- 列出已运行的测试，说明浏览器测试是否实际执行，以及相关限制。 -->
+<!-- List tests executed, whether browser tests ran, and any known limitations. -->
 
-## 提交前确认
+## Pre-Submit Checklist / Kiểm tra trước khi gửi
 
-- [ ] 已阅读 CONTRIBUTING.md 和 DISCLAIMER.md。
-- [ ] 未包含真实验证链接、个人资料、材料、密码、Cookie 或代理凭据。
-- [ ] 配置或使用方式变化已更新示例和文档。
+- [ ] Read `CONTRIBUTING.md` and `DISCLAIMER.md` / Đã đọc `CONTRIBUTING` và `DISCLAIMER`.
+- [ ] No real verification URLs, personal data, documents, passwords, cookies, or proxy credentials included / Không chứa liên kết thật, thông tin cá nhân, tài liệu, mật khẩu, cookie hay thông tin proxy.
+- [ ] Updated sample configs and documentation if configuration or usage changed / Đã cập nhật file mẫu và tài liệu nếu có thay đổi cấu hình.

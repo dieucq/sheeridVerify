@@ -1,19 +1,19 @@
-# 安全说明
+# Security Policy
 
-本说明适用于 [JenkinWoo/sheeridVerify](https://github.com/JenkinWoo/sheeridVerify)。
+> 🌐 **English** | [Tiếng Việt](SECURITY.vi.md)
 
-## 部署与数据
+## Deployment & Data Protection
 
-- 公网部署使用 HTTPS，并通过 `ONE_WEB_PASSWORD` 设置独立的强密码；不要使用代码中的默认密码。
-- 仅向获得授权的人员开放入口，按需增加网络访问限制。本项目使用共享密码，不提供多租户隔离或个人账号权限管理。
-- 保持 Node.js、依赖及浏览器更新；升级后运行相关测试。
-- 将 `config/*.local.json`、`.env.web`、材料和 `.runs/` 保持为私有文件，限制读取权限，按实际需求清理和备份。
-- 不把配置文件或材料目录作为静态网站目录发布。环境变量模板仅为示例，不应包含真实凭据。
+- Always serve public deployments over **HTTPS** and set a unique, strong password via `ONE_WEB_PASSWORD`; never keep the default development password (`JenkinWoo`) on a public server.
+- Only expose `ONE_WEB_ALLOW_INSECURE_HTTP=true` on localhost, private LANs, or trusted VPNs—never directly on the public Internet.
+- Restrict access to authorized users and apply network-level restrictions (firewall, NPM Access List, SSH tunnels for noVNC) as needed. This application uses a shared access password and does not provide multi-tenant user isolation.
+- Keep Node.js, npm dependencies, Docker base images, and Camoufox up to date, and run `npm test` after upgrades.
+- Keep `config/*.local.json`, `.env`, `.env.web`, `documents/`, and `.runs/` private with strict file permissions, and never expose them as static web directories.
 
-配置与示例见 [部署指南](docs/DEPLOYMENT.md)。
+See [Docker Deployment Guide](docs/DOCKER.md) and [Linux Deployment Guide](docs/DEPLOYMENT.md) for secure configuration examples.
 
-## 漏洞报告
+## Reporting a Vulnerability
 
-如仓库启用了 GitHub Private vulnerability reporting，请从仓库的 **Security → Advisories → Report a vulnerability** 私下报告。若该入口不可用，请先在 Issue 中仅请求维护者提供私下联系渠道，不要公开漏洞细节、利用代码或真实数据。
+If GitHub Private Vulnerability Reporting is enabled, report privately via **Security → Advisories → Report a vulnerability**. Otherwise, open an issue asking the maintainers for a private contact channel without disclosing exploit details or sensitive data publicly.
 
-报告应包括影响范围、受影响版本、在本地模拟环境中的复现步骤和建议修复方式。不要测试未经授权的第三方系统，也不要为演示问题而读取、修改或提交他人资料。仓库目前未承诺特定响应时限或历史版本支持周期。
+Include affected scope/versions, local mock reproduction steps, and suggested fixes. Never test unauthorized third-party systems or submit someone else's data to demonstrate an issue.
