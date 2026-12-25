@@ -1,8 +1,9 @@
 // Observed SheerID behavior: selection replaces #sid-college-name with a readonly
 // textbox named School/学校 and a neighboring Clear selection button.
 export async function organizationIsSelected(page, { labels, timeoutMs }) {
-  const selected = page.getByRole('textbox', { name: /^(?:学校|學校|School|College|University)$/i })
-    .filter({ visible: true });
+  const selected = page.getByRole('textbox', {
+    name: /^(?:学校|學校|学校名|大学|大学名|教育機関|機関|School|College|University|Institution|Trường|Trường học|Trường đại học|Đại học|Cao đẳng|Tên trường)$/i,
+  }).filter({ visible: true });
   if (await selected.count() !== 1) return false;
   const state = await selected.evaluate(element => ({
     readonly: element instanceof HTMLInputElement && element.readOnly,
