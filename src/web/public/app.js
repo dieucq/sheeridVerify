@@ -66,6 +66,12 @@ const I18N = {
       apiHttpFailed: 'API request failed, please try again later',
       verificationFailed: 'Verification failed',
       taskFailed: 'Task failed',
+      optionMismatch: 'Dropdown option did not match (check country, school, or page language)',
+      optionAmbiguous: 'Multiple matching school options found (specify full campus name)',
+      formNotReady: 'Form did not finish loading in time',
+      submitNotReady: 'Submit button stayed disabled or blocked',
+      humanRetryExhausted: 'Human verification check failed after 3 retries',
+      documentFailed: 'Document file missing, invalid, or inaccessible',
       verified: 'Verified',
       rejected: 'Verification failed',
       filled: 'Form filled',
@@ -162,6 +168,12 @@ const I18N = {
       apiHttpFailed: 'Gọi API thất bại, vui lòng thử lại sau',
       verificationFailed: 'Xác minh thất bại',
       taskFailed: 'Thực thi tác vụ thất bại',
+      optionMismatch: 'Không khớp lựa chọn trên biểu mẫu (kiểm tra quốc gia, trường hoặc ngôn ngữ trang)',
+      optionAmbiguous: 'Có nhiều cơ sở trường trùng tên (hãy ghi đầy đủ optionText)',
+      formNotReady: 'Biểu mẫu không tải kịp trong thời gian chờ',
+      submitNotReady: 'Nút gửi vẫn bị khóa hoặc bị che khuất',
+      humanRetryExhausted: 'Xác minh người thật thất bại sau 3 lần thử lại',
+      documentFailed: 'File tài liệu bị thiếu, sai định dạng hoặc không tải được',
       verified: 'Xác minh thành công',
       rejected: 'Xác minh thất bại',
       filled: 'Đã điền biểu mẫu',
@@ -232,6 +244,12 @@ function resultLabel(record) {
   if (['API_HTTP_ERROR', 'STATUS_HTTP_ERROR', 'API_RESPONSE_INVALID', 'STATUS_RESPONSE_INVALID'].includes(record.code)) {
     return querying ? r.statusHttpFailed : r.apiHttpFailed;
   }
+  if (['OPTION_LABEL_MISMATCH', 'OPTION_NOT_FOUND', 'OPTION_NOT_COMMITTED'].includes(record.code)) return r.optionMismatch;
+  if (record.code === 'AMBIGUOUS_OPTION') return r.optionAmbiguous;
+  if (['FORM_NOT_READY', 'PAGE_LOAD_TIMEOUT'].includes(record.code)) return r.formNotReady;
+  if (record.code === 'SUBMIT_NOT_READY') return r.submitNotReady;
+  if (record.code === 'HUMAN_VERIFICATION_RETRY_EXHAUSTED') return r.humanRetryExhausted;
+  if (['DOCUMENT_NOT_FOUND', 'INVALID_DOCUMENT', 'INVALID_DOCUMENT_URL', 'DOCUMENT_DOWNLOAD_FAILED'].includes(record.code)) return r.documentFailed;
   if (record.status === 'failed') {
     return record.currentStep === 'error' || record.errorIds?.length
       || ['VERIFICATION_UNAVAILABLE', 'HTTP_CLIENT_ERROR', 'SERVER_VALIDATION_ERROR'].includes(record.code)
@@ -345,11 +363,26 @@ function rebuildLogs() {
   $('#log-count').textContent = t().logCount(count);
 }
 
+function updateErrorCode(job) {
+  const el = $('#job-error-code');
+  if (!el) return;
+  const code = job?.result?.code;
+  const stage = job?.result?.documentStage ?? job?.result?.stage ?? job?.stage;
+  if (job?.state === 'failed' && code) {
+    el.textContent = stage ? `${code} · stage: ${stage}` : code;
+    el.hidden = false;
+  } else {
+    el.textContent = '';
+    el.hidden = true;
+  }
+}
+
 function render(job, records = []) {
   selectedJob = job;
   $('#selected-job').textContent = job.id;
   $('#job-state').textContent = t().states[job.state];
   $('#job-state').dataset.state = job.state;
+  updateErrorCode(job);
   for (const record of records) {
     if (record.sequence <= cursor) continue;
     cursor = Math.max(cursor, record.sequence);
@@ -386,6 +419,7 @@ function clearSelection() {
   jobRecords = [];
   try { sessionStorage.removeItem('one-selected-job'); } catch { /* optional */ }
   $('#selected-job').textContent = '';
+  updateErrorCode(undefined);
   $('#job-state').textContent = t().stateIdle;
   delete $('#job-state').dataset.state;
   $('#log-count').textContent = t().logCount(0);

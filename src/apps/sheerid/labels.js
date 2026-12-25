@@ -2,8 +2,9 @@
 export async function formLocales(page, fallback) {
   const languages = await page.evaluate(() => [document.documentElement.lang, ...navigator.languages]);
   const locales = [];
-  // The form can display Chinese while the browser still advertises English.
-  for (const language of [...languages, fallback, 'en', 'zh-Hans', 'zh-Hant']) {
+  // The form can display localized labels (e.g. Japanese, Vietnamese, Chinese)
+  // even when the browser advertises English.
+  for (const language of [...languages, fallback, 'en', 'ja', 'vi', 'zh-Hans', 'zh-Hant']) {
     if (!language) continue;
     try {
       const [locale] = Intl.getCanonicalLocales(language.replaceAll('_', '-'));
